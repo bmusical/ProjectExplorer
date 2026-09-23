@@ -111,6 +111,7 @@ silently discard the first copy's edits this way (whichever repository is behind
 - `src/ProjectExplorer.Core/Services/FilePreviewHelper.cs` — classifies a file path as Image/Text/None for `FilePreviewPanel`, shared with `ImageFileHelper`
 - `src/ProjectExplorer.Core/Services/ResourceAvailabilityChecker.cs` — classifies a FolderReference/FileReference/WebResource's location (local disk vs. network/removable drive vs. web via `ResourceLocationKind`) and checks reachability (`AvailabilityStatus`); stateless, no caching. `MainForm.cs` owns the per-session cache, the "unavailable" grey-out/strikethrough styling, and the retry timer — see Availability & Broken References below
 - `src/ProjectExplorer.Core/Services/UserDataExportService.cs` — zips whichever of `projects.db`/`license.json`/`uisettings.json`/`appsettings.json` (plus any leftover `projects.json`/`.bak`/`.migrated` from an older version) currently exist in the storage directory into one file the user picks, for `File ▸ Export All My Data...` (`MainForm.cs`) — see Recently Shipped below
+- `src/ProjectExplorer.Core/Sharing/` and `src/ProjectNest.Server/` — phase-1 Nest Egg exchange (short code). The sharing database is SQL Server (`Sql/001_CreateSharingDatabase.sql`, database `ProjectNestSharing`). See `docs/SHARING_PHASE1.md`
 - `src/ProjectExplorer.WinForms/Forms/WebResourcePreviewPanel.cs` — inline preview panel shown in place of the ListView when a WebResource tree node is selected (a ListView row for one routes here too, via `SelectTreeNodeByTag`); renders the URL with WebView2 (`Microsoft.Web.WebView2` package — requires the WebView2 Runtime, falls back to a message + "Open in External Browser" if it's missing), always offers "Open in External Browser"
 - `src/ProjectExplorer.Shell/Services/ShellIconProvider.cs` — Windows-only icon retrieval; shell32.dll P/Invoke in `Interop/ShellNativeMethods.cs`
 - `src/ProjectExplorer.Shell/Services/ModernWindowStyler.cs` — Windows 11 Fluent/dark-mode window styling via DWM P/Invoke in `Interop/DwmNativeMethods.cs`
@@ -227,6 +228,8 @@ These were tracked as "Planned Feature" sections in earlier versions of this fil
 
 ## Roadmap
 
+See [Project Nest Roadmap](docs/ROADMAP.md) for the Version 2 direction: Nest Eggs, plugins, expanded Explorer operations, Windows Explorer shell DLLs, and possible browser extensions. Version 3 will emerge from Version 2 decisions and brainstorming rather than a fixed scope now. That major-version roadmap takes precedence where it overlaps the backlog below.
+
 Roughly ordered by value vs. effort. Items marked **Near** are well-scoped and unambiguously useful; **Far** items need more user signal before committing to them.
 
 ### Near-term
@@ -263,3 +266,27 @@ project list within a single running instance, not multiple independent processe
 own stale copy of `projects.db`. That's a real architectural lift (MainForm isn't currently
 built to run more than one instance against shared state), so it's parked here pending actual
 customer demand rather than scheduled speculatively.
+
+## Version 2 — the online direction
+
+The authoritative major-version plan lives in **[`docs/ROADMAP.md`](docs/ROADMAP.md)** (added on
+`master` alongside the 1.0.9 changes). That is the source of truth for the V2/V3 direction —
+including **Nest Eggs** (shareable packages sent from one nest to another), going online / shared
+nests, deeper Explorer integration, shell-extension DLLs, and the **"Engine / UX separation:
+planning inventory"** (from branch `planning/engine-ux-boundaries`) that maps every current
+method to a UX / engine / infrastructure / platform-adapter boundary. Per the pointer under
+`## Roadmap` above, `docs/ROADMAP.md` takes precedence wherever it overlaps the near/medium-term
+backlog here — don't duplicate that content in this file. The first online slice is the
+two-computer sharing experiment in [`docs/SHARING_PHASE1.md`](docs/SHARING_PHASE1.md)
+(`ProjectNest.Server`, plus File ▸ Share Project… / Receive Shared Project…). It hands one
+Nest Egg across a short code and imports it as a new local project. It is the learning
+server, not the finished sync design.
+
+The single contributor guardrail worth repeating here, because it constrains everyday work now:
+**keep new domain logic in `ProjectExplorer.Core` behind interfaces, keep WinForms/`System.Drawing`
+types out of Core, and don't assume the store is a local file.** `ProjectExplorer.Core` already has
+zero WinForms dependency (models, `ProjectManager`, the storage-agnostic `IProjectRepository`,
+`SearchService`, `LicenseManager`, `ResourceAvailabilityChecker`); the engine/UX split in
+`docs/ROADMAP.md` is only reachable without a rewrite if that boundary stays clean. See
+`docs/ROADMAP.md`'s "Correctness and portability conditions" for the specifics (state ownership,
+logical transactions, single-writer ownership, portable path handling).

@@ -3,6 +3,7 @@ using System.Text.Json;
 using AutoUpdaterDotNET;
 using ProjectExplorer.Core.Models;
 using ProjectExplorer.Core.Services;
+using ProjectExplorer.Core.Sharing;
 using ProjectExplorer.Shell;
 using ProjectExplorer.Shell.Services;
 using ProjectExplorer.WinForms.Helpers;
@@ -228,9 +229,11 @@ public partial class MainForm : Form
     {
         base.OnLoad(e);
 
-        splitMain.SplitterDistance = Math.Max(300, splitMain.Width / 4);
-        splitMain.Panel1MinSize = 150;
-        splitMain.Panel2MinSize = 150;
+        // Give the tree (Panel1) and content (Panel2) sensible minimums so the tree can never
+        // render as a skinny sliver; the actual initial width is set proportionally in OnShown
+        // once the window's final size is known.
+        splitMain.Panel1MinSize = 220;
+        splitMain.Panel2MinSize = 220;
 
         UpdateLicenseUi();
     }
@@ -360,11 +363,12 @@ public partial class MainForm : Form
     {
         base.OnShown(e);
 
-        // Set splitter distance after form is shown and fully laid out
-        // Calculate a safe value that's always within valid range
-        int desiredDistance = 250;
+        // Set splitter distance after the form is shown and fully laid out. Open the tree at
+        // ~32% of the window width (with a sane floor) instead of a fixed 250px sliver, so it
+        // comes up usably wide at any window size or display scaling. Clamp into the valid range.
         int minDistance = splitMain.Panel1MinSize;
         int maxDistance = splitMain.Width - splitMain.Panel2MinSize;
+        int desiredDistance = Math.Max(340, (int)(splitMain.Width * 0.32));
 
         if (maxDistance > minDistance)
         {
@@ -1022,6 +1026,116 @@ public partial class MainForm : Form
         if (_currentPreviewWebResource != null) LaunchWebResource(_currentPreviewWebResource);
     }
 
+    /// <summary>Plain-data mirror of a folder subtree, built off the UI thread so a background
+    /// worker never touches live <see cref="TreeNode"/> instances.</summary>
+    private sealed record FolderTreeData(string Name, string Path, List<FolderTreeData> Children);
+
+    /// <summary>
+    /// Recursively materializes every still-lazy ("...") folder node under <paramref name="nodes"/>
+    /// (and under <paramref name="root"/> itself, if it's also a lazy placeholder parent), so a
+    /// subsequent ExpandAll doesn't need to hit the disk node-by-node as it recurses. The actual
+    /// directory walk runs on a background thread behind a cancellable progress dialog, since a
+    /// deep or wide folder tree can otherwise freeze the UI for a long time.
+    /// </summary>
+    private async Task PreloadLazyFoldersAsync(TreeNodeCollection nodes, TreeNode? root = null)
+    {
+        var targets = new List<TreeNode>();
+        if (root != null && IsLazyPlaceholderParent(root)) targets.Add(root);
+        CollectLazyPlaceholderParents(nodes, targets);
+        if (targets.Count == 0) return;
+
+        var targetPaths = new List<(TreeNode Node, string Path)>();
+        foreach (var node in targets)
+        {
+            var path = GetFolderPathForNode(node);
+            if (path != null && Directory.Exists(path))
+                targetPaths.Add((node, path));
+        }
+        if (targetPaths.Count == 0) return;
+
+        var trees = await ProgressDialog.RunAsync(this, "Expanding Folders", "Scanning folders, this may take a moment...", ct =>
+        {
+            var result = new List<(TreeNode Node, FolderTreeData Data)>();
+            foreach (var (node, path) in targetPaths)
+            {
+                ct.ThrowIfCancellationRequested();
+                result.Add((node, BuildFolderTreeData(Path.GetFileName(path), path, ct)));
+            }
+            return result;
+        });
+
+        if (trees == null) return;
+
+        treeView.BeginUpdate();
+        foreach (var (node, data) in trees)
+            ApplyFolderTreeData(node, data);
+        treeView.EndUpdate();
+    }
+
+    private static bool IsLazyPlaceholderParent(TreeNode node)
+        => node.Nodes.Count == 1 && node.Nodes[0].Tag as string == "Dummy";
+
+    private static void CollectLazyPlaceholderParents(TreeNodeCollection nodes, List<TreeNode> results)
+    {
+        foreach (TreeNode node in nodes)
+        {
+            if (IsLazyPlaceholderParent(node))
+                results.Add(node);
+            else
+                CollectLazyPlaceholderParents(node.Nodes, results);
+        }
+    }
+
+    private string? GetFolderPathForNode(TreeNode node)
+    {
+        var tag = node.Tag?.ToString() ?? "";
+        if (tag.StartsWith(TagFolderRef))
+        {
+            var parts = tag.Substring(TagFolderRef.Length).Split(':');
+            var projectId = Guid.Parse(parts[0]);
+            var folderRefId = Guid.Parse(parts[1]);
+            var project = _projectManager.GetProject(projectId);
+            var folderRef = FindFolderRef(project, folderRefId);
+            return folderRef?.RealPath;
+        }
+        if (tag.StartsWith(TagRealFolder))
+            return tag.Substring(TagRealFolder.Length);
+        return null;
+    }
+
+    private static FolderTreeData BuildFolderTreeData(string name, string path, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var children = new List<FolderTreeData>();
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(path))
+            {
+                ct.ThrowIfCancellationRequested();
+                children.Add(BuildFolderTreeData(new DirectoryInfo(dir).Name, dir, ct));
+            }
+        }
+        catch (UnauthorizedAccessException) { /* access denied */ }
+        catch (IOException) { /* e.g. disconnected network path */ }
+        return new FolderTreeData(name, path, children);
+    }
+
+    private void ApplyFolderTreeData(TreeNode node, FolderTreeData data)
+    {
+        node.Nodes.Clear();
+        foreach (var child in data.Children)
+        {
+            var childNode = new TreeNode(child.Name)
+            {
+                Tag = TagRealFolder + child.Path,
+                ImageIndex = GetImageIndex("Folder"),
+                SelectedImageIndex = GetImageIndex("FolderOpen")
+            };
+            ApplyFolderTreeData(childNode, child);
+            node.Nodes.Add(childNode);
+        }
+    }
+
     private void TreeView_BeforeExpand(object? sender, TreeViewCancelEventArgs e)
     {
         if (e.Node == null) return;
@@ -1044,6 +1158,11 @@ public partial class MainForm : Form
             {
                 path = tag.Substring(TagRealFolder.Length);
             }
+
+            // Only scan the disk the first time this node is expanded — once real subfolder
+            // nodes have replaced the "..." placeholder, re-expanding shouldn't re-hit the disk.
+            var isDummyPlaceholder = e.Node.Nodes.Count == 1 && e.Node.Nodes[0].Tag as string == "Dummy";
+            if (!isDummyPlaceholder) return;
 
             if (Directory.Exists(path))
             {
@@ -1587,6 +1706,12 @@ public partial class MainForm : Form
 
     private void BtnExpandAll_Click()
     {
+        _ = ExpandAllAsync();
+    }
+
+    private async Task ExpandAllAsync()
+    {
+        await PreloadLazyFoldersAsync(treeView.Nodes);
         treeView.BeginUpdate();
         treeView.ExpandAll();
         treeView.EndUpdate();
@@ -1621,6 +1746,12 @@ public partial class MainForm : Form
     {
         var node = treeView.SelectedNode;
         if (node == null) return;
+        _ = ExpandBranchAsync(node);
+    }
+
+    private async Task ExpandBranchAsync(TreeNode node)
+    {
+        await PreloadLazyFoldersAsync(node.Nodes, node);
         treeView.BeginUpdate();
         node.ExpandAll();
         treeView.EndUpdate();
@@ -2725,6 +2856,72 @@ public partial class MainForm : Form
         base.OnFormClosing(e);
     }
 
+    private void MenuFileShareProject_Click(object? sender, EventArgs e)
+    {
+        if (_currentProject == null)
+        {
+            MessageBox.Show(this,
+                "Select a project in the tree first. Sharing sends that one project.",
+                "Share Project", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var settings = _appSettingsManager.Load();
+        using var dlg = new ShareProjectDialog(
+            _currentProject,
+            settings.ShareServerUrl ?? "",
+            settings.ShareMachineLabel ?? "",
+            Application.ProductVersion,
+            SaveShareSettings);
+        dlg.ShowDialog(this);
+    }
+
+    private async void MenuFileReceiveShare_Click(object? sender, EventArgs e)
+    {
+        var settings = _appSettingsManager.Load();
+        using var dlg = new ReceiveShareDialog(
+            settings.ShareServerUrl ?? "",
+            settings.ShareMachineLabel ?? "",
+            SaveShareSettings,
+            async (egg, code, machine) =>
+            {
+                var project = NestEggImporter.Materialize(egg, code, _projectManager.Projects.Select(p => p.Name));
+                RefreshLicense();
+                var saved = await _projectManager.ImportSharedProjectAsync(project, _license);
+                try
+                {
+                    var latest = _appSettingsManager.Load();
+                    if (NestShareClient.TryParseServer(latest.ShareServerUrl, out var server))
+                    {
+                        await NestShareClient.CreateDefault().ReportImportedAsync(
+                            server, code, machine, "new project " + saved.Id);
+                    }
+                }
+                catch (NestShareException)
+                {
+                    // The project is already in the local nest. The sender's activity log
+                    // can miss this one receive; the import itself succeeded.
+                }
+                return saved;
+            });
+
+        if (dlg.ShowDialog(this) == DialogResult.OK && dlg.Imported != null)
+        {
+            RefreshLicense();
+            UpdateLicenseUi();
+            RefreshTreeView();
+            SelectTreeNodeByTag(TagProject + dlg.Imported.Id);
+        }
+    }
+
+    private void SaveShareSettings(string serverUrl, string machineLabel)
+    {
+        var settings = _appSettingsManager.Load();
+        settings.ShareServerUrl = serverUrl;
+        settings.ShareMachineLabel = machineLabel;
+        _appSettingsManager.Save(settings);
+    }
+
     /// <summary>
     /// A GDPR-style "give me all my data" export: zips up whatever this app has actually written
     /// to %APPDATA%\ProjectExplorer\ (projects.json, license.json, uisettings.json,
@@ -3045,8 +3242,8 @@ public partial class MainForm : Form
             };
         }
 
-        // Reparent / reorder: Collection, FolderReference, or WebResource within the same project.
-        if (!dragTag.StartsWith(TagCollection) && !dragTag.StartsWith(TagFolderRef) && !dragTag.StartsWith(TagWebResource))
+        // Reparent / reorder: Collection, FolderReference, WebResource, or FileReference within the same project.
+        if (!dragTag.StartsWith(TagCollection) && !dragTag.StartsWith(TagFolderRef) && !dragTag.StartsWith(TagWebResource) && !dragTag.StartsWith(TagFileRef))
             return null;
 
         var projectId = GetProjectIdFromTag(dragTag);
