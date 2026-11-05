@@ -14,7 +14,7 @@ This is the first slice of Version 2. The goal is something you can run yourself
    dotnet run --project src/ProjectNest.Server
    ```
 
-   The server listens on `http://0.0.0.0:5088`. A browser on that machine can open `http://localhost:5088` and should see a one-line confirmation. The startup log says it is using SQL Server via `ConnectionStrings:ControlPlane`. If that string and `Sharing:ConnectionString` are both empty, it falls back to a local SQLite file instead.
+   The server listens on `http://0.0.0.0:5088`. A browser on that machine can open `http://localhost:5088` and should see a one-line confirmation. The startup log says it is using SQL Server via `ConnectionStrings:ControlPlane`. If that string and `Sharing:ConnectionString` are both empty, it falls back to a local SQLite file instead. Each contact (`/` and `/api/health`) and each share request is written to that same console, including the path, status code, and the caller's address.
 
 3. If the other computer is on the same network, allow the port through Windows Firewall on the server machine:
 
@@ -91,6 +91,7 @@ Append-only. This is the log you read with Refresh activity.
 | `OccurredUtc` | When the server wrote the row |
 | `MachineLabel` | Computer name, when the caller sent one. Truncated at 80 characters |
 | `Detail` | Short note (project name on create, "expired"/"revoked" on reject, the new project id on import). Truncated at 500 characters |
+| `CallerAddress` | The caller's IP address, kept for the management site. It is not returned on the activity list that a share code can read |
 
 `IX_ShareEvents_ShareId_OccurredUtc` supports the activity list.
 
@@ -136,6 +137,8 @@ Schema 1, kind `project-nest-egg`. Built by `NestEggCodec` in `ProjectExplorer.C
 ```
 
 `childType` is `collection`, `folderReference`, `webResource`, or `fileReference`. Nodes are a flat list. A node's parent is the project or a collection in the same list. The server rejects a missing parent, a cycle, a duplicate id, an unknown type, and payloads over the size limit (5,000 nodes, 2 MB).
+
+**Nest Import** of a collections-only egg — headings, with no folder, file, or web nodes — is specified in [`NEST_IMPORT.md`](NEST_IMPORT.md). **File ▸ Nest Import…** loads that file on one computer and does not use a share code.
 
 Keys that start with `shared.` are bookkeeping from an earlier import. They are stripped before the egg is built, so a project that was itself received can be sent onward without dragging the previous share's ids along. Other metadata (for example "stop auto-retry") is kept.
 
@@ -222,6 +225,26 @@ After a real send between two machines, the useful notes are:
 - Whether "always a new copy" is what you want the second time you send the same project, or whether you wanted an update.
 
 Those answers are the input to accounts, merge, and any later Blazor or MAUI host. They are not settled here.
+
+## Publishing to project-nest.com
+
+The public address is `https://project-nest.com`. SmarterASP.net hosts that site. The sharing server is not inside the desktop installer. GitHub Actions workflow **Deploy sharing server** (`.github/workflows/deploy-sharing.yml`) publishes `ProjectNest.Server` there when you run it from the Actions tab.
+
+Enable Web Deploy first: Control Panel → Websites → the site → Manage Website → VS Webdeploy. Copy the values from that page into these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `SMARTERASP_SITE` | Site/Application name, for example `username-001-site1` |
+| `SMARTERASP_SERVICE_URL` | Service URL, for example `https://winxxxx.site4now.net:8172/MsDeploy.axd?site=username-001-site1` |
+| `SMARTERASP_USERNAME` | Web Deploy user, for example `username-001` |
+| `SMARTERASP_PASSWORD` | Web Deploy password |
+| `SMARTERASP_CONNECTION_STRING` | SQL connection from Database Manager → MSSQL Manager. End it with `Encrypt=yes;TrustServerCertificate=true` when the host certificate is self-signed |
+
+The workflow publishes a self-contained 64-bit build, because the SmarterASP server may not have the .NET 10 runtime, and writes the connection string into `web.config` as `Sharing__ConnectionString`. Production does not read `appsettings.Development.json`. Without that secret the site would use a SQLite file on the web server. The workflow fails before publish if any of the five secrets is empty. It does not print the password. Web Deploy follows SmarterASP's own flags: allow the host certificate, take the site offline during the sync, and do not delete files already on the site.
+
+On the SmarterASP SQL database, run `src/ProjectNest.Server/Sql/001_CreateSharingDatabase.sql`. Shared SQL often cannot `CREATE DATABASE`. Create the database in the panel, name it `ProjectNestSharing` when the panel allows that name, and run the rest of the script inside it. If the panel assigns a different name, set `Sharing__Database` to that name (the workflow currently sets it to `ProjectNestSharing`).
+
+Point `project-nest.com` at this SmarterASP site and bind a certificate for that name in the control panel. Until HTTPS for that name succeeds, the desktop app stays on the local server (`http://localhost:5088` or the LAN address).
 
 ## Left out on purpose
 
