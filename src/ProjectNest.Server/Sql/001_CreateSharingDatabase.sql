@@ -398,7 +398,8 @@ BEGIN
         EventType,
         OccurredUtc,
         MachineLabel,
-        Detail
+        Detail,
+        CallerAddress
     FROM dbo.ShareEvents
     WHERE ShareId = @ShareId
     ORDER BY OccurredUtc, Id;

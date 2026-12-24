@@ -135,7 +135,8 @@ internal sealed class SqlShareDatabase : IShareDatabase
             EventType = row.EventType,
             OccurredUtc = FormatUtc(row.OccurredUtc),
             MachineLabel = row.MachineLabel,
-            Detail = row.Detail
+            Detail = row.Detail,
+            CallerAddress = row.CallerAddress
         }).ToList();
     }
 
@@ -150,6 +151,8 @@ internal sealed class SqlShareDatabase : IShareDatabase
                 throw new InvalidOperationException(
                     "SQL Server is missing dbo.usp_Share_GetByCode. Run src/ProjectNest.Server/Sql/001_CreateSharingDatabase.sql, then set Sharing:ConnectionString to database ProjectNestSharing.");
             }
+
+            ApplyCallerAddressUpgrade(connection);
         }
         catch (InvalidOperationException)
         {
@@ -160,6 +163,32 @@ internal sealed class SqlShareDatabase : IShareDatabase
             throw new InvalidOperationException(
                 "Couldn't open the SQL Server sharing database. Check Sharing:ConnectionString, and run src/ProjectNest.Server/Sql/001_CreateSharingDatabase.sql if the database does not exist yet. " + ex.Message,
                 ex);
+        }
+    }
+
+    private const string CallerAddressUpgradeResource = "ProjectNest.Server.Sql.002_AddCallerAddress.sql";
+
+    /// <summary>
+    /// Databases created before caller tracking have procedures without @CallerAddress,
+    /// which makes every call fail with "too many arguments specified". Upgrade them in place.
+    /// </summary>
+    private static void ApplyCallerAddressUpgrade(SqlConnection connection)
+    {
+        var hasParameter = connection.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM sys.parameters WHERE object_id = OBJECT_ID(N'dbo.usp_Share_Create', N'P') AND name = N'@CallerAddress'") > 0;
+        if (hasParameter) return;
+
+        using var stream = typeof(SqlShareDatabase).Assembly.GetManifestResourceStream(CallerAddressUpgradeResource)
+            ?? throw new InvalidOperationException($"Embedded resource {CallerAddressUpgradeResource} is missing.");
+        using var reader = new StreamReader(stream);
+        var script = reader.ReadToEnd();
+
+        var batches = System.Text.RegularExpressions.Regex.Split(
+            script, @"^\s*GO\s*$", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        foreach (var batch in batches)
+        {
+            if (string.IsNullOrWhiteSpace(batch)) continue;
+            connection.Execute(batch);
         }
     }
 
@@ -222,5 +251,6 @@ internal sealed class SqlShareDatabase : IShareDatabase
         public DateTime OccurredUtc { get; set; }
         public string? MachineLabel { get; set; }
         public string? Detail { get; set; }
+        public string? CallerAddress { get; set; }
     }
 }

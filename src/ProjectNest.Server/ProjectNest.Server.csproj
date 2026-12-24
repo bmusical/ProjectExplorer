@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Content Include="Sql\001_CreateSharingDatabase.sql" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Sql\002_AddCallerAddress.sql" LogicalName="ProjectNest.Server.Sql.002_AddCallerAddress.sql" />
   </ItemGroup>
 
 </Project>

@@ -7,6 +7,7 @@ using ProjectExplorer.Core.Sharing;
 using ProjectExplorer.Shell;
 using ProjectExplorer.Shell.Services;
 using ProjectExplorer.WinForms.Helpers;
+using ProjectExplorer.WinForms.Plugins;
 using LicenseState = ProjectExplorer.Core.Models.LicenseState;
 
 namespace ProjectExplorer.WinForms;
@@ -105,6 +106,21 @@ public partial class MainForm : Form
         _appSettingsManager     = appSettingsManager;
 
         InitializeComponent();
+        NestPluginHost.CreateDefault().InstallFileMenuItems(menuFile, new NestPluginContext
+        {
+            Owner = this,
+            ProjectManager = _projectManager,
+            LicenseManager = _licenseManager,
+            ShellIcons = _shellIconProvider,
+            GetCurrentProject = () => _currentProject,
+            TryReserveLeaves = TryReserveLeaves,
+            NotifyNestChanged = OnPluginNestChanged,
+            GetLicense = () =>
+            {
+                RefreshLicense();
+                return _license;
+            }
+        });
         ApplyPersistedWindowBounds();
 
         // Adopt Windows 11 Explorer's visual style for the tree/list controls
@@ -276,6 +292,42 @@ public partial class MainForm : Form
 
         if (result == DialogResult.OK) OpenRegistrationDialog();
         return false;
+    }
+
+    /// <summary>
+    /// True when <paramref name="count"/> more leaf references can be added.
+    /// Used by the unsurfaced-folder finder, which can assign several folders at once.
+    /// </summary>
+    private bool TryReserveLeaves(int count, string actionDescription)
+    {
+        if (count <= 0) return true;
+        if (_license.State == LicenseState.Licensed) return true;
+        RefreshLicense();
+        if (_license.State == LicenseState.Licensed) return true;
+
+        var remaining = _license.LeafNodeLimit - _license.LeafNodeCount;
+        if (remaining >= count) return true;
+
+        var result = MessageBox.Show(
+            remaining <= 0
+                ? $"You've reached the free limit of {_license.LeafNodeLimit} folder/web references.\n\n" +
+                  "Register Project Nest Explorer to add unlimited references."
+                : $"Assigning {count} folders would pass the free limit of {_license.LeafNodeLimit} references " +
+                  $"({remaining} remaining).\n\nRegister Project Nest Explorer to add unlimited references.",
+            $"Free Limit Reached — {actionDescription}",
+            MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+
+        if (result == DialogResult.OK) OpenRegistrationDialog();
+        RefreshLicense();
+        return _license.State == LicenseState.Licensed
+            || _license.LeafNodeLimit - _license.LeafNodeCount >= count;
+    }
+
+    private void OnPluginNestChanged()
+    {
+        RefreshLicense();
+        UpdateLicenseUi();
+        RefreshTreeView();
     }
 
     private bool CheckProjectLimit()
