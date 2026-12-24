@@ -23,6 +23,7 @@ public sealed class UnsurfacedFolderFinderForm : Form
     private readonly TreeView _nestTree;
     private readonly Label _lblStatus;
     private readonly ImageList _icons;
+    private readonly SplitContainer _split;
 
     private CancellationTokenSource? _scanCts;
     private bool _scanning;
@@ -107,12 +108,13 @@ public sealed class UnsurfacedFolderFinderForm : Form
         top.Controls.Add(hint, 0, 1);
         top.SetColumnSpan(hint, 7);
 
-        var split = new SplitContainer
+        // SplitterDistance and panel minimums are applied in OnShown, after the
+        // form has a real width. Setting them here hits the default 150px
+        // SplitContainer and throws: SplitterDistance must be between
+        // Panel1MinSize and Width - Panel2MinSize.
+        _split = new SplitContainer
         {
-            Dock = DockStyle.Fill,
-            SplitterDistance = 520,
-            Panel1MinSize = 240,
-            Panel2MinSize = 220
+            Dock = DockStyle.Fill
         };
 
         _diskTree = new TreeView
@@ -137,10 +139,10 @@ public sealed class UnsurfacedFolderFinderForm : Form
             SelectedImageIndex = 1
         };
 
-        split.Panel1.Controls.Add(_diskTree);
-        split.Panel1.Controls.Add(MakeHeader("Folders not in any project"));
-        split.Panel2.Controls.Add(_nestTree);
-        split.Panel2.Controls.Add(MakeHeader("Assign to project or collection"));
+        _split.Panel1.Controls.Add(_diskTree);
+        _split.Panel1.Controls.Add(MakeHeader("Folders not in any project"));
+        _split.Panel2.Controls.Add(_nestTree);
+        _split.Panel2.Controls.Add(MakeHeader("Assign to project or collection"));
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(8, 8, 8, 8) };
         _btnAssign = new Button { Text = "Assign", Width = 100, Dock = DockStyle.Right };
@@ -155,7 +157,7 @@ public sealed class UnsurfacedFolderFinderForm : Form
         bottom.Controls.Add(_lblStatus);
         bottom.Controls.Add(_btnAssign);
 
-        Controls.Add(split);
+        Controls.Add(_split);
         Controls.Add(bottom);
         Controls.Add(top);
 
@@ -166,6 +168,24 @@ public sealed class UnsurfacedFolderFinderForm : Form
         };
         Activated += (_, _) => ReloadNestTree();
         FormClosing += (_, _) => _scanCts?.Cancel();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ApplySplitterLayout();
+    }
+
+    private void ApplySplitterLayout()
+    {
+        _split.Panel1MinSize = 240;
+        _split.Panel2MinSize = 220;
+        var minDistance = _split.Panel1MinSize;
+        var maxDistance = _split.Width - _split.Panel2MinSize;
+        if (maxDistance < minDistance)
+            return;
+
+        _split.SplitterDistance = Math.Clamp(520, minDistance, maxDistance);
     }
 
     public void ReloadNestTree()
