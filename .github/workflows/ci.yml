@@ -1,9 +1,8 @@
 name: CI
 
 # Runs on every push and PR so regressions surface before they reach master.
-# Uses ubuntu-latest (cheap, fast) because the test project only exercises
-# ProjectExplorer.Core / .Shell, which target plain net10.0 — no WinForms UI
-# code is under test, so no Windows runner is needed here.
+# Uses Windows so filesystem tests exercise the same drive and path semantics
+# as the desktop application.
 on:
   push:
     branches: ["**"]
@@ -11,7 +10,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
