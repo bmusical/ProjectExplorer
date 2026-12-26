@@ -43,10 +43,10 @@ public class SqliteProjectRepository : IProjectRepository
     /// directly, so a migration-in-progress is never visible at the real path until it's fully
     /// written — see ProjectStoreMigrator.ResolveRepository for why that matters.
     /// </summary>
-    internal SqliteProjectRepository(string storageDir, string databaseFileName)
+    internal SqliteProjectRepository(string storageDir, string databaseFileName, bool pooling = true)
     {
         Directory.CreateDirectory(storageDir);
-        _connectionString = $"Data Source={Path.Combine(storageDir, databaseFileName)}";
+        _connectionString = $"Data Source={Path.Combine(storageDir, databaseFileName)};Pooling={pooling}";
         EnsureSchema();
     }
 
