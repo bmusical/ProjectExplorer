@@ -20,6 +20,11 @@ public class FolderReference : ProjectChild
     public string? Description { get; set; }
 
     /// <summary>
+    /// True after Harvey marks this folder reference as reviewed.
+    /// </summary>
+    public bool Reviewed { get; set; }
+
+    /// <summary>
     /// Returns the effective display name: DisplayName override if set,
     /// otherwise the folder name extracted from RealPath.
     /// Handles both Windows and POSIX path separators for cross-platform compatibility.

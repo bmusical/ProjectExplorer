@@ -14,7 +14,7 @@ public sealed class NestPluginHost
     }
 
     public static NestPluginHost CreateDefault() =>
-        new([new FindUnsurfacedFoldersPlugin()]);
+        new([new FindUnsurfacedFoldersPlugin(), new DuplicateDetectorPlugin(), new DocumentSearchPlugin()]);
 
     public void InstallFileMenuItems(ToolStripMenuItem fileMenu, NestPluginContext context)
     {

@@ -43,10 +43,10 @@ public class SqliteProjectRepository : IProjectRepository
     /// directly, so a migration-in-progress is never visible at the real path until it's fully
     /// written — see ProjectStoreMigrator.ResolveRepository for why that matters.
     /// </summary>
-    internal SqliteProjectRepository(string storageDir, string databaseFileName)
+    internal SqliteProjectRepository(string storageDir, string databaseFileName, bool pooling = true)
     {
         Directory.CreateDirectory(storageDir);
-        _connectionString = $"Data Source={Path.Combine(storageDir, databaseFileName)}";
+        _connectionString = $"Data Source={Path.Combine(storageDir, databaseFileName)};Pooling={pooling}";
         EnsureSchema();
     }
 
@@ -89,6 +89,8 @@ public class SqliteProjectRepository : IProjectRepository
         var cols = connection.Query<string>("SELECT name FROM pragma_table_info('ProjectChildren')").ToHashSet();
         if (!cols.Contains("OpenExternalOnly"))
             connection.Execute("ALTER TABLE ProjectChildren ADD COLUMN OpenExternalOnly INTEGER NOT NULL DEFAULT 0;");
+        if (!cols.Contains("Reviewed"))
+            connection.Execute("ALTER TABLE ProjectChildren ADD COLUMN Reviewed INTEGER NOT NULL DEFAULT 0;");
 
         var projectCols = connection.Query<string>("SELECT name FROM pragma_table_info('Projects')").ToHashSet();
         if (!projectCols.Contains("MetadataJson"))
@@ -269,6 +271,7 @@ public class SqliteProjectRepository : IProjectRepository
         public string? FilePath { get; set; }
         public string? MetadataJson { get; set; }
         public int OpenExternalOnly { get; set; }
+        public int Reviewed { get; set; }
     }
 
     private static Project ToProject(ProjectRow row) => new()
@@ -315,7 +318,7 @@ public class SqliteProjectRepository : IProjectRepository
                 Color = row.Color,
                 Children = BuildTree(byParent, Guid.Parse(row.Id))
             },
-            "folderReference" => new FolderReference { RealPath = row.RealPath ?? "", Description = row.Description },
+            "folderReference" => new FolderReference { RealPath = row.RealPath ?? "", Description = row.Description, Reviewed = row.Reviewed != 0 },
             "webResource" => new WebResource { Url = row.Url ?? "", Description = row.Description, OpenExternalOnly = row.OpenExternalOnly != 0 },
             "fileReference" => new FileReference { FilePath = row.FilePath ?? "", Description = row.Description },
             _ => throw new InvalidOperationException($"Unknown ChildType '{row.ChildType}' in ProjectChildren row {row.Id}.")
@@ -338,9 +341,9 @@ public class SqliteProjectRepository : IProjectRepository
         {
             await connection.ExecuteAsync("""
                 INSERT INTO ProjectChildren
-                    (Id, ProjectId, ParentId, ChildType, SortOrder, DisplayName, Name, Description, Color, RealPath, Url, FilePath, MetadataJson, OpenExternalOnly)
+                    (Id, ProjectId, ParentId, ChildType, SortOrder, DisplayName, Name, Description, Color, RealPath, Url, FilePath, MetadataJson, OpenExternalOnly, Reviewed)
                 VALUES
-                    (@Id, @ProjectId, @ParentId, @ChildType, @SortOrder, @DisplayName, @Name, @Description, @Color, @RealPath, @Url, @FilePath, @MetadataJson, @OpenExternalOnly)
+                    (@Id, @ProjectId, @ParentId, @ChildType, @SortOrder, @DisplayName, @Name, @Description, @Color, @RealPath, @Url, @FilePath, @MetadataJson, @OpenExternalOnly, @Reviewed)
                 """, ToChildParams(child, projectId, parentId), transaction);
 
             if (child is Collection collection)
@@ -370,7 +373,8 @@ public class SqliteProjectRepository : IProjectRepository
         Url = (child as WebResource)?.Url,
         FilePath = (child as FileReference)?.FilePath,
         MetadataJson = child.Metadata.Count > 0 ? JsonSerializer.Serialize(child.Metadata) : null,
-        OpenExternalOnly = child is WebResource wr ? (wr.OpenExternalOnly ? 1 : 0) : 0
+        OpenExternalOnly = child is WebResource wr ? (wr.OpenExternalOnly ? 1 : 0) : 0,
+        Reviewed = child is FolderReference folder && folder.Reviewed ? 1 : 0
     };
 
     private static string ChildTypeKey(ChildType type) => type switch

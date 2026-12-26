@@ -45,7 +45,8 @@ public static class ProjectStoreMigrator
         {
             var projects = new JsonProjectRepository(storageDir).LoadAllAsync().GetAwaiter().GetResult();
 
-            var tempRepo = new SqliteProjectRepository(storageDir, tempFileName);
+            // Pooled SQLite handles would keep the temp file locked on Windows during the move.
+            var tempRepo = new SqliteProjectRepository(storageDir, tempFileName, pooling: false);
             tempRepo.SaveAllAsync(projects).GetAwaiter().GetResult();
             tempRepo.Checkpoint();
 
