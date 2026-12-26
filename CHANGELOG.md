@@ -4,7 +4,7 @@ All notable changes to Project Nest Explorer are documented here. Versions corre
 `<Version>` in `src/ProjectExplorer.WinForms/ProjectExplorer.WinForms.csproj` and to GitHub
 Releases tagged `<version>` (no `v` prefix).
 
-## [Unreleased]
+## [1.2.0] — 2026-12-26
 
 - Find Unsurfaced Folders: drag the bar on the top edge of the progress log to make the log taller or shorter. The right-hand tree lists folder references under each project and collection, and it reloads after a drag-and-drop assign so the new folder appears.
 - **Find Duplicate Files.** File ▸ Find Duplicate Files… scans the folder references in a project or collection. True duplicates share a SHA-256 hash. Near-copies share a file name and size but not a hash. Each group lists every copy's path and whether the copies sit on more than one drive.
