@@ -2,9 +2,9 @@
 # Requires: .NET 10 SDK, Inno Setup 6 (iscc.exe on PATH or at default install path)
 #
 # Usage:
-#   .\build-installer.ps1 -Version 1.2.0
-#   .\build-installer.ps1 -Version 1.2.0 -UpdateXml   # also updates updates\updates.xml
-#   .\build-installer.ps1 -Version 1.2.0 -Sign        # also code-signs both exes with signtool
+#   .\build-installer.ps1 -Version 1.2.1
+#   .\build-installer.ps1 -Version 1.2.1 -UpdateXml   # also updates updates\updates.xml
+#   .\build-installer.ps1 -Version 1.2.1 -Sign        # also code-signs both exes with signtool
 #
 # Only pass -UpdateXml once the GitHub Release for this version already exists with the
 # installer attached - updates.xml is what the in-app auto-updater reads, publicly, so
