@@ -3,8 +3,8 @@ using ProjectExplorer.WinForms;
 namespace ProjectExplorer.WinForms.Plugins;
 
 /// <summary>
-/// File ▸ Find Unsurfaced Folders… — lists disk folders that no project
-/// currently references, and assigns chosen folders to a project or collection.
+/// File ▸ Find Unsurfaced Folders… — shows a This PC disk tree and assigns
+/// chosen folders to a project or collection.
 /// </summary>
 public sealed class FindUnsurfacedFoldersPlugin : INestPlugin
 {

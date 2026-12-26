@@ -6,7 +6,14 @@ Releases tagged `<version>` (no `v` prefix).
 
 ## [Unreleased]
 
-- **Find Unsurfaced Folders.** File ▸ Find Unsurfaced Folders… scans a folder you choose and lists directories that are not already referenced by any project. Check one or more of those folders, pick a project or collection, and Assign. The app stores references only; files stay where they are.
+- Find Unsurfaced Folders: drag the bar on the top edge of the progress log to make the log taller or shorter. The right-hand tree lists folder references under each project and collection, and it reloads after a drag-and-drop assign so the new folder appears.
+- **Find Duplicate Files.** File ▸ Find Duplicate Files… scans the folder references in a project or collection. True duplicates share a SHA-256 hash. Near-copies share a file name and size but not a hash. Each group lists every copy's path and whether the copies sit on more than one drive.
+- **Mark Reviewed.** A folder reference can be marked reviewed from the main tree or the finder. Reviewed folders show a check mark and green text. The flag is stored on the folder reference in `projects.db`.
+- **Search Document Contents.** File ▸ Search Document Contents… finds a keyword inside PDF, Word (.docx), Excel (.xlsx), and PowerPoint (.pptx) files under a project's folder references.
+
+## [1.2.0] — 2026-12-25
+
+- **Find Unsurfaced Folders.** File ▸ Find Unsurfaced Folders… opens a File Explorer-style tree starting at This PC. Expand a drive or folder to drill in. Each folder shows a file and image count. Folders already in a project stay in the tree and are grey. A grey folder can still be assigned to a different project or collection. Drag a folder onto a project or collection on the right, or check folders and use Assign. The status line and a progress bar show when the window is loading folders, counting files, or assigning. A timestamped progress log sits between the two trees and the Assign button. Cancel stops loading, file counting, or assigning. After Cancel, expanding a folder works again. Assign, drag-and-drop, and right-click Assign this folder each store one folder reference for the chosen folder; subfolders are not added. The app stores references only; files stay where they are. Scanning `C:\` lists the drive root, not the process current folder.
 - Fix dragging a project onto a collection (or onto another project) when the dragged project already contains folders, files, web links, or nested collections. Those items now move with it instead of the drop failing with a database error.
 - **Nest Import.** File ▸ Nest Import… reads a `.nestegg.json` (or other `.json`) file and adds it as a new project. No share code. This version of the file is a tree of empty collections; chapter, section, and beat labels are optional. A second copy of the same name is `Name (2)`. When a file is rejected, the message names the file, the `nodes[n]` entry, and the field that failed. The shape is `docs/NEST_IMPORT.md`. The worked example is `docs/examples/video-chapter-outline.nestegg.json`.
 - The sharing server writes each contact and each share request to its console: method, path, status, and caller address.

@@ -220,6 +220,83 @@ public class UnsurfacedFolderScannerTests : IDisposable
         Assert.DoesNotContain(tree.Children, n => PathsEqual(n.Path, referenced));
     }
 
+    [Fact]
+    public void ListImmediateFolders_ReturnsOnlyDirectChildren()
+    {
+        var child = CreateDir("Child");
+        CreateDir(@"Child\Grandchild");
+        var sibling = CreateDir("Sibling");
+
+        var listed = UnsurfacedFolderScanner.ListImmediateFolders(_root, []);
+
+        Assert.Contains(listed, n => PathsEqual(n.Path, child));
+        Assert.Contains(listed, n => PathsEqual(n.Path, sibling));
+        Assert.DoesNotContain(listed, n => n.Name == "Grandchild");
+        Assert.True(listed.Single(n => PathsEqual(n.Path, child)).HasChildren);
+        Assert.False(listed.Single(n => PathsEqual(n.Path, sibling)).HasChildren);
+    }
+
+    [Fact]
+    public void ListImmediateFolders_ClassifiesReferencedChild()
+    {
+        var referenced = CreateDir("Referenced");
+        var loose = CreateDir("Loose");
+
+        var listed = UnsurfacedFolderScanner.ListImmediateFolders(_root, [ProjectWithFolder(referenced)]);
+
+        Assert.Equal(FolderCoverageKind.AlreadyReferenced, listed.Single(n => PathsEqual(n.Path, referenced)).Coverage);
+        Assert.Equal(FolderCoverageKind.Unsurfaced, listed.Single(n => PathsEqual(n.Path, loose)).Coverage);
+    }
+
+    [Fact]
+    public void ListImmediateFolders_DriveRoot_ListsDriveFoldersNotCurrentDirectory()
+    {
+        var driveRoot = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var listed = UnsurfacedFolderScanner.ListImmediateFolders(driveRoot, []);
+        var driveNames = Directory.GetDirectories(driveRoot)
+            .Select(Path.GetFileName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var currentNames = Directory.GetDirectories(driveRoot.TrimEnd('\\'))
+            .Select(Path.GetFileName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Assert.NotEmpty(listed);
+        Assert.All(listed, n => Assert.Contains(n.Name, driveNames));
+        if (!currentNames.SetEquals(driveNames))
+            Assert.Contains(listed, n => !currentNames.Contains(n.Name));
+    }
+
+    [Fact]
+    public void SummarizeFolder_CountsNestedFilesAndImages()
+    {
+        var parent = CreateDir("DCIM");
+        var camera = CreateDir(@"DCIM\Camera");
+        File.WriteAllText(Path.Combine(camera, "shot.jpg"), "x");
+        File.WriteAllText(Path.Combine(camera, "clip.mp4"), "x");
+        File.WriteAllText(Path.Combine(parent, "note.txt"), "x");
+
+        var summary = UnsurfacedFolderScanner.SummarizeFolder(parent);
+
+        Assert.True(summary.IsAccessible);
+        Assert.Equal(1, summary.ImmediateFolderCount);
+        Assert.Equal(1, summary.ImmediateFileCount);
+        Assert.Equal(3, summary.RecursiveFileCount);
+        Assert.Equal(1, summary.RecursiveImageCount);
+        Assert.Contains("images", summary.ToShortLabel());
+    }
+
+    [Fact]
+    public void ListDrives_IncludesSystemDriveWithExplorerLabel()
+    {
+        var drives = UnsurfacedFolderScanner.ListDrives([]);
+        var systemRoot = Path.GetPathRoot(Environment.SystemDirectory)!;
+        var system = Assert.Single(drives, d => PathsEqual(d.Path, systemRoot));
+
+        Assert.Contains("(", system.Name);
+        Assert.Contains(systemRoot.TrimEnd('\\'), system.Name);
+        Assert.True(system.IsAccessible);
+    }
+
     private string CreateDir(string relative)
     {
         var path = Path.Combine(_root, relative);

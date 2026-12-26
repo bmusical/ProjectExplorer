@@ -196,6 +196,18 @@ public class ProjectManager
         await _repository.SaveProjectAsync(project);
     }
 
+    public async Task SetFolderReferenceReviewedAsync(Guid projectId, Guid folderRefId, bool reviewed)
+    {
+        var project = GetProject(projectId) ?? throw new InvalidOperationException($"Project {projectId} not found.");
+        var parentList = project.FindParentList(folderRefId) ?? throw new InvalidOperationException($"Cannot find parent list for folder reference {folderRefId}.");
+        var folderRef = parentList.FirstOrDefault(c => c.Id == folderRefId) as FolderReference
+            ?? throw new InvalidOperationException($"Folder reference {folderRefId} not found.");
+
+        folderRef.Reviewed = reviewed;
+        project.Modified = DateTime.UtcNow;
+        await _repository.SaveProjectAsync(project);
+    }
+
     // ── WebResource CRUD ──
 
     public async Task<WebResource> AddWebResourceAsync(Guid projectId, string url, string? displayName = null, string? description = null, Guid? parentCollectionId = null, bool openExternalOnly = false)

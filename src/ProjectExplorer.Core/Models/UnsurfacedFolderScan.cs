@@ -67,5 +67,43 @@ public sealed class UnsurfacedFolderNode
     public FolderCoverageKind Coverage { get; init; }
     public FolderMediaKind Media { get; init; }
     public bool IsAccessible { get; init; } = true;
+    public bool HasChildren { get; init; }
     public IReadOnlyList<UnsurfacedFolderNode> Children { get; init; } = [];
+}
+
+/// <summary>
+/// One drive under This PC, named the way File Explorer names it.
+/// </summary>
+public sealed class ComputerDriveEntry
+{
+    public required string Name { get; init; }
+    public required string Path { get; init; }
+    public FolderCoverageKind Coverage { get; init; }
+    public bool IsAccessible { get; init; } = true;
+    public bool HasChildren { get; init; }
+}
+
+/// <summary>
+/// File and folder counts for one disk folder, including files in subfolders.
+/// </summary>
+public sealed class FolderContentSummary
+{
+    public int ImmediateFolderCount { get; init; }
+    public int ImmediateFileCount { get; init; }
+    public int RecursiveFileCount { get; init; }
+    public int RecursiveImageCount { get; init; }
+    public bool IsAccessible { get; init; } = true;
+
+    public string ToShortLabel()
+    {
+        if (!IsAccessible)
+            return "unavailable";
+        if (RecursiveImageCount > 0)
+            return $"{RecursiveFileCount} files, {RecursiveImageCount} images";
+        if (RecursiveFileCount > 0)
+            return $"{RecursiveFileCount} files";
+        if (ImmediateFolderCount > 0)
+            return $"{ImmediateFolderCount} folders";
+        return "empty";
+    }
 }

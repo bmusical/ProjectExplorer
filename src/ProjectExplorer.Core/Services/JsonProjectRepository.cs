@@ -188,7 +188,8 @@ public class JsonProjectRepository : IProjectRepository
             ["sortOrder"] = fr.SortOrder,
             ["realPath"] = fr.RealPath,
             ["displayName"] = fr.DisplayName,
-            ["description"] = fr.Description
+            ["description"] = fr.Description,
+            ["reviewed"] = fr.Reviewed
         };
 
         if (fr.Metadata.Count > 0)
@@ -341,7 +342,8 @@ public class JsonProjectRepository : IProjectRepository
             SortOrder = node["sortOrder"]?.GetValue<int>() ?? 0,
             RealPath = node["realPath"]?.GetValue<string>() ?? "",
             DisplayName = node["displayName"]?.GetValue<string>(),
-            Description = node["description"]?.GetValue<string>()
+            Description = node["description"]?.GetValue<string>(),
+            Reviewed = node["reviewed"]?.GetValue<bool>() ?? false
         };
 
         var metaObj = node["metadata"]?.AsObject();

@@ -55,7 +55,7 @@ public class SqliteProjectRepositoryTests
 
         var topCollection = new Collection { Name = "Top", Description = "Top collection", Color = "#ABCDEF" };
         var subCollection = new Collection { Name = "Sub" };
-        var folderRef = new FolderReference { RealPath = @"C:\Dev\Code", Description = "Code folder", DisplayName = "Code" };
+        var folderRef = new FolderReference { RealPath = @"C:\Dev\Code", Description = "Code folder", DisplayName = "Code", Reviewed = true };
         var fileRef = new FileReference { FilePath = @"C:\Docs\spec.pdf", Description = "The brief" };
         var webResource = new WebResource { Url = "https://example.com", Description = "Docs" };
 
@@ -81,6 +81,7 @@ public class SqliteProjectRepositoryTests
         Assert.Equal("Code folder", loadedFolderRef.Description);
         Assert.Equal("Code", loadedFolderRef.DisplayName);
         Assert.Equal(subCollection.Id, loadedFolderRef.ParentId);
+        Assert.True(loadedFolderRef.Reviewed);
 
         var loadedFileRef = Assert.IsType<FileReference>(loadedTop.Children.Single(c => c.Id == fileRef.Id));
         Assert.Equal(@"C:\Docs\spec.pdf", loadedFileRef.FilePath);

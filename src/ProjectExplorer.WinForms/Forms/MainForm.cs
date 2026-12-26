@@ -661,7 +661,7 @@ public partial class MainForm : Form
         }
         else if (child is FolderReference folderRef)
         {
-            var refNode = new TreeNode(folderRef.EffectiveName)
+            var refNode = new TreeNode(FolderReferenceLabel(folderRef))
             {
                 Tag = TagFolderRef + $"{project.Id}:{folderRef.Id}",
                 ToolTipText = BuildAvailabilityTooltip(folderRef),
@@ -670,6 +670,7 @@ public partial class MainForm : Form
             };
             parent.Nodes.Add(refNode);
             ApplyAvailabilityStyle(refNode, folderRef.Id);
+            ApplyReviewedStyle(refNode, folderRef);
             EnsureAvailabilityChecked(folderRef);
 
             // Add a dummy node so the + expander shows, then we lazy-load real subfolders
@@ -875,6 +876,21 @@ public partial class MainForm : Form
         var unavailable = _availabilityCache.TryGetValue(childId, out var result) && result.Status == AvailabilityStatus.Unavailable;
         item.ForeColor = unavailable ? Color.Gray : listView.ForeColor;
         item.Font = unavailable ? (_unavailableListFont ??= new Font(listView.Font, FontStyle.Strikeout)) : listView.Font;
+    }
+
+    private static string FolderReferenceLabel(FolderReference folderRef) =>
+        folderRef.Reviewed ? $"✓ {folderRef.EffectiveName}" : folderRef.EffectiveName;
+
+    private static void ApplyReviewedStyle(TreeNode node, FolderReference folderRef)
+    {
+        if (folderRef.Reviewed && node.ForeColor != Color.Gray)
+            node.ForeColor = Color.FromArgb(46, 125, 50);
+    }
+
+    private static void ApplyReviewedStyle(ListViewItem item, FolderReference folderRef)
+    {
+        if (folderRef.Reviewed && item.ForeColor != Color.Gray)
+            item.ForeColor = Color.FromArgb(46, 125, 50);
     }
 
     /// <summary>Builds a tree node tooltip: the item's normal description/path, plus an availability note when unavailable.</summary>
@@ -1399,7 +1415,7 @@ public partial class MainForm : Form
             }
             else if (child is FolderReference fr)
             {
-                var item = new ListViewItem(fr.EffectiveName, "Folder")
+                var item = new ListViewItem(FolderReferenceLabel(fr), "Folder")
                 {
                     Tag = TagFolderRef + $"{_currentProject.Id}:{fr.Id}"
                 };
@@ -1409,6 +1425,7 @@ public partial class MainForm : Form
                 item.SubItems.Add(fr.Description ?? "");
                 listView.Items.Add(item);
                 ApplyAvailabilityStyle(item, fr.Id);
+                ApplyReviewedStyle(item, fr);
                 EnsureAvailabilityChecked(fr);
             }
             else if (child is WebResource wr)
@@ -1465,7 +1482,7 @@ public partial class MainForm : Form
             }
             else if (child is FolderReference fr)
             {
-                var item = new ListViewItem(fr.EffectiveName, "Folder")
+                var item = new ListViewItem(FolderReferenceLabel(fr), "Folder")
                 {
                     Tag = TagFolderRef + $"{_currentProject.Id}:{fr.Id}"
                 };
@@ -1475,6 +1492,7 @@ public partial class MainForm : Form
                 item.SubItems.Add(fr.Description ?? "");
                 listView.Items.Add(item);
                 ApplyAvailabilityStyle(item, fr.Id);
+                ApplyReviewedStyle(item, fr);
                 EnsureAvailabilityChecked(fr);
             }
             else if (child is WebResource wr)
@@ -2613,6 +2631,13 @@ public partial class MainForm : Form
         {
             AddAvailabilityMenuItems(menu, projectId, existingFr, "Locate Folder...",
                 async () => await LocateFolderReferenceAsync(projectId, existingFr));
+
+            var reviewedLabel = existingFr.Reviewed ? "Mark Unreviewed" : "Mark Reviewed";
+            menu.Items.Add(reviewedLabel, null, async (s, e) =>
+            {
+                await _projectManager.SetFolderReferenceReviewedAsync(projectId, folderRefId, !existingFr.Reviewed);
+                RefreshTreeView();
+            });
         }
 
         menu.Items.Add("Edit Description...", null, async (s, e) =>
